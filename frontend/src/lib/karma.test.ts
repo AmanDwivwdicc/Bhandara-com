@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { API_BASE_URL } from '@/lib/api';
 import {
   KARMA_TIER_STYLES,
@@ -71,5 +71,19 @@ describe('karma presentation helpers', () => {
     expect(resolveProfileImageUrl(null)).toBeNull();
     expect(resolveProfileImageUrl(undefined)).toBeNull();
     expect(resolveProfileImageUrl('')).toBeNull();
+  });
+
+  it('resolves relative upload paths against the page origin for a same-origin API base', async () => {
+    vi.resetModules();
+    vi.stubEnv('VITE_API_URL', '/api');
+    try {
+      const freshKarma = await import('@/lib/karma');
+      expect(freshKarma.resolveProfileImageUrl('/uploads/avatars/a.png')).toBe(
+        `${window.location.origin}/uploads/avatars/a.png`,
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });

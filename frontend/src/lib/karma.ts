@@ -33,15 +33,25 @@ export const KARMA_TIER_STYLES: Record<KarmaTierKey, KarmaTierStyle> = {
   },
 };
 
+/**
+ * Absolute origin that serves API-hosted files. Handles both absolute API URLs
+ * (https://api.example.com/api) and a same-origin relative base (/api).
+ */
+function resolveApiOrigin(): string | null {
+  try {
+    const pageOrigin = typeof window !== 'undefined' ? window.location.origin : undefined;
+    return new URL(API_BASE_URL, pageOrigin).origin;
+  } catch {
+    return null;
+  }
+}
+
 /** Convert a stored profile image path into a browser-usable URL (relative uploads use the API origin). */
 export function resolveProfileImageUrl(image: string | null | undefined): string | null {
   if (!image) return null;
   if (image.startsWith('/')) {
-    try {
-      return `${new URL(API_BASE_URL).origin}${image}`;
-    } catch {
-      return image;
-    }
+    const origin = resolveApiOrigin();
+    return origin ? `${origin}${image}` : image;
   }
   return image;
 }

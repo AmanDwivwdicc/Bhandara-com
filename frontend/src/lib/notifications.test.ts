@@ -199,6 +199,24 @@ describe('subscribeDevice', () => {
     });
   });
 
+  it('re-registers the service worker when an existing registration uses a different API base', async () => {
+    const env = installPushEnvironment('granted');
+    const currentScript = new URL(serviceWorkerUrl(), window.location.origin).href;
+    const staleWorker = {
+      active: { scriptURL: 'https://app.example.test/sw.js?api=https%3A%2F%2Fold-api.example.test%2Fapi' },
+    } as unknown as ServiceWorkerRegistration;
+    env.getRegistration.mockResolvedValue(staleWorker);
+    env.getSubscription.mockResolvedValue(fakeSubscription());
+    env.register.mockResolvedValue({ ...staleWorker, active: { scriptURL: currentScript } } as unknown as ServiceWorkerRegistration);
+
+    const result = await subscribeDevice('AQID');
+
+    expect(result.ok).toBe(true);
+    expect(env.register).toHaveBeenCalledTimes(1);
+    expect(env.register).toHaveBeenCalledWith(serviceWorkerUrl(), { scope: '/' });
+    expect(env.subscribe).not.toHaveBeenCalled();
+  });
+
   it('normalises browser subscription failures into a safe error result', async () => {
     const env = installPushEnvironment('granted');
     env.subscribe.mockRejectedValueOnce(new Error('Push service unavailable'));

@@ -158,10 +158,30 @@ export function serviceWorkerUrl(): string {
   return `/sw.js?api=${encodeURIComponent(API_BASE_URL)}`;
 }
 
+function isSameWorkerScript(actualUrl: string, expectedUrl: string): boolean {
+  try {
+    const actual = new URL(actualUrl);
+    const expected = new URL(expectedUrl);
+    if (actual.origin !== expected.origin || actual.pathname !== expected.pathname) return false;
+    // sw.js falls back to "/api" when the query parameter is absent.
+    return (actual.searchParams.get('api') ?? '/api') === (expected.searchParams.get('api') ?? '/api');
+  } catch {
+    return false;
+  }
+}
+
 async function getServiceWorkerRegistration(): Promise<ServiceWorkerRegistration> {
   const existing = await navigator.serviceWorker.getRegistration('/');
-  const registered =
-    existing ?? (await navigator.serviceWorker.register(serviceWorkerUrl(), { scope: '/' }));
+  const existingScriptUrl =
+    existing?.active?.scriptURL ?? existing?.waiting?.scriptURL ?? existing?.installing?.scriptURL ?? null;
+  const expectedScriptUrl = new URL(serviceWorkerUrl(), window.location.origin).href;
+  // Re-register when the worker was installed for a different API base (for example
+  // after switching from a cross-origin API to a same-origin /api proxy).
+  const reusable =
+    existing && (!existingScriptUrl || isSameWorkerScript(existingScriptUrl, expectedScriptUrl));
+  const registered = reusable
+    ? existing
+    : await navigator.serviceWorker.register(serviceWorkerUrl(), { scope: '/' });
   try {
     const ready = await navigator.serviceWorker.ready;
     return ready ?? registered;
