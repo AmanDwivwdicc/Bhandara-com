@@ -21,6 +21,8 @@ import {
   validateUploadedFile,
   type DetectedFileType,
 } from '../utils/fileType.js';
+import { getKarmaSummaries, getUserKarmaSummary } from './karma.service.js';
+import { notifyNearbyUsersForNewEvent } from './notification.service.js';
 import { getStorage, type StoredFileRef } from './storage/index.js';
 import type {
   CreateEventInput,
@@ -85,11 +87,19 @@ function validateCaptureTimestamp(capturedAt: Date | null | undefined, now: Date
   return capturedAt;
 }
 
+function requireCameraEvidence(source: EvidenceSource | undefined): void {
+  if (source !== 'CAMERA') {
+    throw AppError.badRequest(
+      'Primary event photos must be taken with the in-app camera. Uploads from your device are not accepted.',
+      'EVIDENCE_CAMERA_REQUIRED',
+    );
+  }
+}
+
 async function uploadEvidence(
   file: Express.Multer.File,
   detected: DetectedFileType,
-  source: EvidenceSource,
-  capturedAt: Date | null,
+  capturedAt: Date,
 ): Promise<{ photo: EvidencePhoto; ref: StoredFileRef }> {
   const stored = await getStorage().upload({
     buffer: file.buffer,
@@ -106,10 +116,11 @@ async function uploadEvidence(
       publicId: stored.publicId,
       provider: stored.provider,
       resourceType: stored.resourceType,
-      // Only genuine camera captures get a capturedAt value. Uploads are always null.
-      capturedAt: source === 'CAMERA' ? capturedAt : null,
+      // Device-reported capture time: untrusted metadata, never proof of when or
+      // where the photo was taken. Server receipt time is recorded separately in uploadedAt.
+      capturedAt,
       uploadedAt: new Date(),
-      source,
+      source: 'CAMERA',
     },
     ref: { publicId: stored.publicId, provider: stored.provider, resourceType: stored.resourceType },
   };
@@ -222,10 +233,11 @@ async function serializeDocument(event: EventDocument, viewerId?: string | null)
   const eventId = event._id as Types.ObjectId;
   const viewerObjectId = viewerId && Types.ObjectId.isValid(viewerId) ? toObjectId(viewerId) : null;
 
-  const [upvoteCount, hasUpvoted, organizer] = await Promise.all([
+  const [upvoteCount, hasUpvoted, organizer, organizerKarma] = await Promise.all([
     EventUpvoteModel.countDocuments({ eventId }),
     viewerObjectId ? EventUpvoteModel.exists({ eventId, userId: viewerObjectId }).then(Boolean) : Promise.resolve(false),
     UserModel.findById(event.createdBy).select('name').lean(),
+    getUserKarmaSummary(String(event.createdBy)),
   ]);
 
   return serializeEvent(event, {
@@ -233,6 +245,7 @@ async function serializeDocument(event: EventDocument, viewerId?: string | null)
     hasUpvoted: Boolean(hasUpvoted),
     viewerId,
     organizerName: organizer?.name ?? null,
+    organizerKarma: organizerKarma.karma,
   });
 }
 
@@ -291,11 +304,12 @@ export async function listNearbyEvents(
     .map((item) => item.createdBy)
     .filter((id): id is Types.ObjectId => id instanceof Types.ObjectId);
 
-  const [summaries, organizers] = await Promise.all([
+  const [summaries, organizers, organizerKarma] = await Promise.all([
     getUpvoteSummaries(ids, viewerId),
     UserModel.find({ _id: { $in: creatorIds } })
       .select('name')
       .lean(),
+    getKarmaSummaries(creatorIds),
   ]);
 
   const organizerNames = new Map(organizers.map((user) => [String(user._id), user.name]));
@@ -307,6 +321,7 @@ export async function listNearbyEvents(
       hasUpvoted: summary.hasUpvoted,
       viewerId,
       organizerName: organizerNames.get(String(item.createdBy)) ?? null,
+      organizerKarma: organizerKarma.get(String(item.createdBy))?.karma ?? 0,
       distanceKm: Math.round((item.distanceMeters / 1000) * 100) / 100,
       now,
     });
@@ -365,9 +380,10 @@ export async function listMyEvents(userId: string, query: MyEventsQuery): Promis
   }
 
   const ids = docs.map((doc) => doc._id as Types.ObjectId);
-  const [summaries, organizer] = await Promise.all([
+  const [summaries, organizer, organizerKarma] = await Promise.all([
     getUpvoteSummaries(ids, userId),
     UserModel.findById(userId).select('name').lean(),
+    getUserKarmaSummary(userId),
   ]);
 
   const items = docs.map((doc) => {
@@ -377,6 +393,7 @@ export async function listMyEvents(userId: string, query: MyEventsQuery): Promis
       hasUpvoted: summary.hasUpvoted,
       viewerId: userId,
       organizerName: organizer?.name ?? null,
+      organizerKarma: organizerKarma.karma,
       now,
     });
   });
@@ -421,13 +438,14 @@ export async function createEvent(params: {
   }
 
   // Validate everything BEFORE uploading anything, so a bad request never leaves orphan files.
-  let evidenceDetected: DetectedFileType | undefined;
-  let evidenceCapturedAt: Date | null = null;
+  // Primary evidence is camera-only: non-CAMERA sources are rejected before any file is stored.
+  let evidenceUpload: { detected: DetectedFileType; capturedAt: Date } | null = null;
   if (files.evidencePhoto) {
-    evidenceDetected = validateUploadedFile(files.evidencePhoto, 'evidence');
-    if (input.evidenceSource === 'CAMERA') {
-      evidenceCapturedAt = validateCaptureTimestamp(input.evidenceCapturedAt);
-    }
+    requireCameraEvidence(input.evidenceSource);
+    evidenceUpload = {
+      detected: validateUploadedFile(files.evidencePhoto, 'evidence'),
+      capturedAt: validateCaptureTimestamp(input.evidenceCapturedAt),
+    };
   }
 
   let invitationDetected: DetectedFileType | undefined;
@@ -445,12 +463,11 @@ export async function createEvent(params: {
 
   try {
     let evidencePhotos: EvidencePhoto[] = [];
-    if (files.evidencePhoto && evidenceDetected) {
+    if (files.evidencePhoto && evidenceUpload) {
       const { photo, ref } = await uploadEvidence(
         files.evidencePhoto,
-        evidenceDetected,
-        input.evidenceSource,
-        evidenceCapturedAt,
+        evidenceUpload.detected,
+        evidenceUpload.capturedAt,
       );
       uploadedRefs.push(ref);
       evidencePhotos = [photo];
@@ -488,6 +505,21 @@ export async function createEvent(params: {
       status: 'ACTIVE',
     });
 
+    // Newly published events alert opted-in users within 10 km. Dispatch is
+    // best-effort: a push problem must never fail or roll back event creation.
+    try {
+      await notifyNearbyUsersForNewEvent({
+        _id: event._id as Types.ObjectId,
+        createdBy: event.createdBy,
+        accessType: event.accessType,
+        status: event.status,
+        eventDateTime: event.eventDateTime,
+        location: event.location,
+      });
+    } catch {
+      console.error(`[push] Nearby alert trigger failed for event ${String(event._id)}`);
+    }
+
     return await serializeDocument(event, userId);
   } catch (error) {
     await destroyFiles(uploadedRefs);
@@ -511,15 +543,15 @@ export async function updateEvent(params: {
     throw AppError.forbidden('You can only edit updates that you submitted.', 'NOT_EVENT_OWNER');
   }
 
-  // Validate uploads before changing anything.
-  let evidenceDetected: DetectedFileType | undefined;
-  let evidenceCapturedAt: Date | null = null;
-  const evidenceSource: EvidenceSource = input.evidenceSource ?? 'UPLOAD';
+  // Validate uploads before changing anything. Replacing the primary photo is
+  // camera-only; untouched legacy UPLOAD photos remain valid until replaced or removed.
+  let evidenceUpload: { detected: DetectedFileType; capturedAt: Date } | null = null;
   if (files.evidencePhoto) {
-    evidenceDetected = validateUploadedFile(files.evidencePhoto, 'evidence');
-    if (evidenceSource === 'CAMERA') {
-      evidenceCapturedAt = validateCaptureTimestamp(input.evidenceCapturedAt);
-    }
+    requireCameraEvidence(input.evidenceSource);
+    evidenceUpload = {
+      detected: validateUploadedFile(files.evidencePhoto, 'evidence'),
+      capturedAt: validateCaptureTimestamp(input.evidenceCapturedAt),
+    };
   }
 
   let invitationDetected: DetectedFileType | undefined;
@@ -596,13 +628,13 @@ export async function updateEvent(params: {
       event.set('weddingDetails', undefined);
     }
 
-    // Evidence photo: replace when a new file is sent, clear when asked.
-    if (files.evidencePhoto && evidenceDetected) {
+    // Evidence photo: replace with a live camera capture when a new file is sent,
+    // clear when asked. Untouched legacy photos (including old UPLOAD ones) stay as-is.
+    if (files.evidencePhoto && evidenceUpload) {
       const { photo, ref } = await uploadEvidence(
         files.evidencePhoto,
-        evidenceDetected,
-        evidenceSource,
-        evidenceCapturedAt,
+        evidenceUpload.detected,
+        evidenceUpload.capturedAt,
       );
       newRefs.push(ref);
       for (const oldPhoto of event.evidencePhotos ?? []) oldRefs.push(photoRef(oldPhoto));

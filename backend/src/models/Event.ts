@@ -12,6 +12,7 @@ export const DISCOVERABLE_ACCESS_TYPES: AccessType[] = ['PUBLIC', 'ORGANIZER_APP
 export const EVENT_STATUSES = ['ACTIVE', 'EXPIRED', 'REMOVED'] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
 
+/** Primary evidence is camera-only. UPLOAD is kept only to read legacy photos created before that rule. */
 export const EVIDENCE_SOURCES = ['CAMERA', 'UPLOAD'] as const;
 export type EvidenceSource = (typeof EVIDENCE_SOURCES)[number];
 
@@ -40,7 +41,7 @@ export interface EvidencePhoto {
   publicId?: string;
   provider: StorageProvider;
   resourceType?: string;
-  /** Only set for genuine in-app camera captures; null for device uploads. */
+  /** Device-reported capture time for camera photos (untrusted metadata); null for legacy device uploads. */
   capturedAt?: Date | null;
   uploadedAt: Date;
   source: EvidenceSource;

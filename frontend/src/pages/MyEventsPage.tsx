@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { KarmaSummaryCard } from '@/components/karma/KarmaSummaryCard';
 import { DeleteEventDialog } from '@/components/events/DeleteEventDialog';
 import { EventCard } from '@/components/events/EventCard';
 import { StatusBadge } from '@/components/events/EventBadges';
@@ -117,7 +118,9 @@ export function MyEventsPage() {
         </div>
       </div>
 
-      <section className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 sm:pt-10" aria-live="polite">
+      <div className="mx-auto max-w-6xl space-y-6 px-4 pt-8 sm:px-6 sm:pt-10">
+        <KarmaSummaryCard />
+        <section aria-live="polite">
         {isLoading ? (
           <>
             <div className="mb-5 flex items-center gap-2 text-sm font-semibold text-ink-soft">
@@ -266,7 +269,8 @@ export function MyEventsPage() {
             ) : null}
           </>
         )}
-      </section>
+        </section>
+      </div>
 
       {deleteTarget ? (
         <DeleteEventDialog

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AlertCircle,
   Camera,
   Check,
   Image as ImageIcon,
@@ -8,7 +7,6 @@ import {
   RefreshCw,
   RotateCcw,
   SwitchCamera,
-  Upload,
   VideoOff,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -26,10 +24,8 @@ import { formatTime } from '@/lib/utils';
 interface CameraCaptureProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Called with the captured JPEG file and the exact capture time (ISO). */
+  /** Called with the captured JPEG file and the device-reported capture time (ISO). */
   onCapture: (file: File, capturedAt: string) => void;
-  /** Optional: lets the visitor fall back to the regular file upload picker. */
-  onSwitchToUpload?: () => void;
 }
 
 type CameraStatus = 'starting' | 'live' | 'captured' | 'error';
@@ -38,25 +34,23 @@ type FacingMode = 'environment' | 'user';
 function cameraErrorMessage(error: unknown): string {
   const name = typeof error === 'object' && error !== null && 'name' in error ? String((error as { name: unknown }).name) : '';
   if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError') {
-    return 'Camera permission was blocked. Allow camera access in your browser settings, or upload a photo from your device instead.';
+    return 'Camera permission was blocked. Allow camera access for this site in your browser settings, then tap Try again.';
   }
   if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
-    return 'No camera was found on this device. You can upload a photo from your device instead.';
+    return 'No usable camera was found on this device. Primary event photos must be taken with the in-app camera, so try again on a device with a camera.';
   }
   if (name === 'NotReadableError' || name === 'TrackStartError') {
-    return 'Your camera is busy or could not be started. Close other apps using the camera, or upload a photo instead.';
+    return 'Your camera is busy or could not be started. Close other apps using the camera, then tap Try again.';
   }
-  return 'Could not start the camera. Please try again, or upload a photo from your device instead.';
+  return 'Could not start the camera. Please tap Try again.';
 }
 
 function CameraCaptureBody({
   onCapture,
   onClose,
-  onSwitchToUpload,
 }: {
   onCapture: (file: File, capturedAt: string) => void;
   onClose: () => void;
-  onSwitchToUpload?: () => void;
 }) {
   const [status, setStatus] = useState<CameraStatus>('starting');
   const [facing, setFacing] = useState<FacingMode>('environment');
@@ -88,7 +82,7 @@ function CameraCaptureBody({
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
         setStatus('error');
         setErrorText(
-          'Live camera capture is not supported in this browser (it usually needs HTTPS or localhost). Upload a photo from your device instead.',
+          'Live camera capture is not supported in this browser. It needs a secure connection (HTTPS or localhost) and a modern browser — open Bhandara.com in one to capture a primary photo.',
         );
         return;
       }
@@ -171,7 +165,7 @@ function CameraCaptureBody({
     canvas.height = Math.round(height * scale);
     const context = canvas.getContext('2d');
     if (!context) {
-      setErrorText('Could not capture the photo in this browser. Please try uploading a photo instead.');
+      setErrorText('Could not capture the photo in this browser. Please tap Try again.');
       return;
     }
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -225,8 +219,8 @@ function CameraCaptureBody({
       <DialogHeader>
         <DialogTitle>Take a photo</DialogTitle>
         <DialogDescription>
-          Use your camera to capture the venue, bhandara, or decorations. The capture time is saved separately from
-          the upload time.
+          Use your camera to capture the venue, bhandara, or decorations. Primary event photos can only be taken here,
+          and the device-reported capture time is saved separately from the upload time.
         </DialogDescription>
       </DialogHeader>
 
@@ -271,7 +265,10 @@ function CameraCaptureBody({
           ) : null}
 
           {status === 'error' ? (
-            <div className="flex size-full flex-col items-center justify-center gap-3 px-5 text-center text-cream-100">
+            <div
+              role="alert"
+              className="flex size-full flex-col items-center justify-center gap-3 px-5 text-center text-cream-100"
+            >
               <span className="grid size-12 place-items-center rounded-2xl bg-cream-50/10">
                 <VideoOff className="size-6 text-saffron-300" aria-hidden="true" />
               </span>
@@ -284,28 +281,12 @@ function CameraCaptureBody({
           <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm text-emerald-900">
             <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <div>
-              <p className="font-semibold">Photo captured at {formatTime(captured.capturedAt)}</p>
+              <p className="font-semibold">Photo captured at {formatTime(captured.capturedAt)} (device time)</p>
               <p className="mt-0.5 text-xs leading-relaxed text-emerald-800/85">
                 Happy with the shot? Use this photo, or retake it. Nothing is uploaded until you publish the update.
               </p>
             </div>
           </div>
-        ) : null}
-
-        {status === 'error' && onSwitchToUpload ? (
-          <button
-            type="button"
-            onClick={onSwitchToUpload}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-maroon-900/25 bg-cream-100/70 px-4 py-3 text-sm font-bold text-maroon-800 transition-colors hover:bg-cream-100"
-          >
-            <Upload className="size-4" aria-hidden="true" /> Upload a photo from device instead
-          </button>
-        ) : null}
-
-        {status === 'error' && errorText && !onSwitchToUpload ? (
-          <p className="flex items-start gap-2 rounded-xl bg-red-50 px-3.5 py-2.5 text-[13px] font-medium text-red-800" role="alert">
-            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> {errorText}
-          </p>
         ) : null}
 
         <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
@@ -363,7 +344,7 @@ function CameraCaptureBody({
  * In-browser camera dialog using getUserMedia. The rear/environment camera is preferred.
  * All media tracks are stopped when the dialog closes, unmounts, or after a capture.
  */
-export function CameraCapture({ open, onOpenChange, onCapture, onSwitchToUpload }: CameraCaptureProps) {
+export function CameraCapture({ open, onOpenChange, onCapture }: CameraCaptureProps) {
   return (
     <Dialog
       open={open}
@@ -372,13 +353,7 @@ export function CameraCapture({ open, onOpenChange, onCapture, onSwitchToUpload 
       }}
     >
       <DialogContent className="max-w-xl">
-        {open ? (
-          <CameraCaptureBody
-            onCapture={onCapture}
-            onClose={() => onOpenChange(false)}
-            onSwitchToUpload={onSwitchToUpload}
-          />
-        ) : null}
+        {open ? <CameraCaptureBody onCapture={onCapture} onClose={() => onOpenChange(false)} /> : null}
       </DialogContent>
     </Dialog>
   );

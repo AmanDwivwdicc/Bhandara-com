@@ -29,6 +29,15 @@ export default tseslint.config(
     },
   },
   {
+    // The root service worker runs in a ServiceWorkerGlobalScope, not the page.
+    files: ['public/sw.js'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'script',
+      globals: { ...globals.serviceworker },
+    },
+  },
+  {
     // shadcn-style UI primitives intentionally export cva variant helpers alongside components.
     files: ['src/components/ui/**/*.tsx'],
     rules: { 'react-refresh/only-export-components': 'off' },

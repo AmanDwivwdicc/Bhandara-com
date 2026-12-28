@@ -64,6 +64,8 @@ export function UpvoteButton({ eventId, count, upvoted, size = 'sm', disabled = 
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['events'] });
+      // Karma and ranks derive from upvotes, so refresh them after every toggle.
+      void queryClient.invalidateQueries({ queryKey: ['leaderboard'] });
     },
   });
 

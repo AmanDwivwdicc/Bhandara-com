@@ -37,6 +37,11 @@ export function Footer() {
               </Link>
             </li>
             <li>
+              <Link className="transition-colors hover:text-saffron-300" to="/leaderboard">
+                Community leaderboard
+              </Link>
+            </li>
+            <li>
               <Link className="transition-colors hover:text-saffron-300" to="/register">
                 Create an account
               </Link>

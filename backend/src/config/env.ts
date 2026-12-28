@@ -47,6 +47,11 @@ const envSchema = z.object({
   MAX_EVIDENCE_PHOTO_MB: envNumber(0.1, 25, 5),
   MAX_INVITATION_MB: envNumber(0.1, 25, 8),
   TRUST_PROXY: envInt(0, 10, 0),
+  // Web Push (VAPID). Optional: when any value is missing, nearby alerts are
+  // disabled and the app keeps working normally (the API reports enabled: false).
+  VAPID_PUBLIC_KEY: optionalText,
+  VAPID_PRIVATE_KEY: optionalText,
+  VAPID_SUBJECT: optionalText,
 });
 
 const parsed = envSchema.safeParse(process.env);

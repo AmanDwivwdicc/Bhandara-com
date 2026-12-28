@@ -32,6 +32,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AccessBadge, CategoryBadge } from '@/components/events/EventBadges';
 import { DeleteEventDialog } from '@/components/events/DeleteEventDialog';
 import { InvitationDownloadButton } from '@/components/events/InvitationDownloadButton';
+import { KarmaBadge } from '@/components/karma/KarmaBadge';
 import { ReportEventDialog } from '@/components/events/ReportEventDialog';
 import { UpvoteButton } from '@/components/events/UpvoteButton';
 import { EventMap } from '@/components/map/EventMap';
@@ -269,7 +270,7 @@ export function EventDetailsPage() {
                   {photo.source === 'CAMERA' && photo.capturedAt ? (
                     <span className="inline-flex items-center gap-1.5 font-medium">
                       <Clock3 className="size-3.5 text-maroon-600" aria-hidden="true" />
-                      Captured {formatDateTime(photo.capturedAt)}
+                      Captured {formatDateTime(photo.capturedAt)} (device time)
                     </span>
                   ) : null}
                   <span className="font-medium">Uploaded {formatDateTime(photo.uploadedAt)}</span>
@@ -295,10 +296,15 @@ export function EventDetailsPage() {
                 <h1 className="mt-2.5 font-display text-3xl font-bold leading-tight text-maroon-950 sm:text-4xl">
                   {event.eventName}
                 </h1>
-                <p className="mt-2 text-sm text-ink-soft">
-                  Shared by <span className="font-semibold text-ink">{event.organizer?.name ?? 'a community member'}</span>
-                  <span className="mx-1.5 text-ink-muted">·</span>
-                  {formatRelative(event.createdAt)}
+                <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1.5 text-sm text-ink-soft">
+                  <span>
+                    Shared by{' '}
+                    <span className="font-semibold text-ink">{event.organizer?.name ?? 'a community member'}</span>
+                  </span>
+                  {event.organizer ? (
+                    <KarmaBadge badge={event.organizer.badge} showKarma={event.organizer.karma} />
+                  ) : null}
+                  <span className="text-ink-muted">· {formatRelative(event.createdAt)}</span>
                 </p>
               </div>
 
@@ -349,7 +355,8 @@ export function EventDetailsPage() {
                 </div>
                 <p className="flex items-start gap-1.5 text-xs leading-relaxed text-ink-muted">
                   <Heart className="mt-0.5 size-3.5 shrink-0 text-maroon-500" aria-hidden="true" />
-                  Upvotes are real and auth-only: one per person, removable anytime. No fake counts, no rewards.
+                  Upvotes are real and auth-only: one per person, removable anytime. Each valid upvote earns the
+                  organizer 1 karma point — self-upvotes never count.
                 </p>
 
                 {event.isOwner && !isRemoved ? (

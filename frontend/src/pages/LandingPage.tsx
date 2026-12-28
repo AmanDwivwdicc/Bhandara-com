@@ -35,7 +35,7 @@ const FEATURES = [
   {
     icon: Camera,
     title: 'Real photos, real evidence',
-    text: 'Take a live photo with your camera or upload one from your device. Camera capture time is stored separately from upload time.',
+    text: 'Primary photos are captured live with your camera — no device uploads. The device-reported capture time is saved separately from the upload time.',
     bubble: 'bg-saffron-100 text-saffron-700',
   },
   {

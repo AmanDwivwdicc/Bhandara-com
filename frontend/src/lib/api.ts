@@ -61,7 +61,7 @@ export function buildQuery(params: Record<string, QueryValue>): string {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   formData?: FormData;
   signal?: AbortSignal;
@@ -135,11 +135,14 @@ export const api = {
   post<T>(path: string, body?: unknown): Promise<ApiEnvelope<T>> {
     return request<T>(path, { method: 'POST', body: body ?? {} });
   },
+  put<T>(path: string, body?: unknown): Promise<ApiEnvelope<T>> {
+    return request<T>(path, { method: 'PUT', body: body ?? {} });
+  },
   patch<T>(path: string, body?: unknown): Promise<ApiEnvelope<T>> {
     return request<T>(path, { method: 'PATCH', body: body ?? {} });
   },
-  delete<T>(path: string): Promise<ApiEnvelope<T>> {
-    return request<T>(path, { method: 'DELETE' });
+  delete<T>(path: string, body?: unknown): Promise<ApiEnvelope<T>> {
+    return request<T>(path, { method: 'DELETE', ...(body !== undefined ? { body } : {}) });
   },
   postForm<T>(path: string, formData: FormData): Promise<ApiEnvelope<T>> {
     return request<T>(path, { method: 'POST', formData });

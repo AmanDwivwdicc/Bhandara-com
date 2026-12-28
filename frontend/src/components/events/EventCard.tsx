@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, MapPin, UsersRound } from 'lucide-react';
 import { AccessBadge, CategoryBadge } from '@/components/events/EventBadges';
 import { InvitationDownloadButton } from '@/components/events/InvitationDownloadButton';
+import { KarmaBadge } from '@/components/karma/KarmaBadge';
 import { UpvoteButton } from '@/components/events/UpvoteButton';
 import { EVENT_TYPE_MAP } from '@/lib/constants';
 import { cn, formatDistance, formatRelative, formatShortDateTime } from '@/lib/utils';
@@ -82,7 +83,12 @@ export function EventCard({ event, showDistance = false, className }: EventCardP
             </Link>
           </h3>
           {event.organizer?.name ? (
-            <p className="text-xs font-medium text-ink-muted">Shared by {event.organizer.name}</p>
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs font-medium text-ink-muted">
+              <span>Shared by {event.organizer.name}</span>
+              {event.organizer.karma > 0 ? (
+                <KarmaBadge badge={event.organizer.badge} size="xs" />
+              ) : null}
+            </p>
           ) : null}
         </div>
 

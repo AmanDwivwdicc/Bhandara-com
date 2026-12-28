@@ -39,6 +39,33 @@ describe('EventCard', () => {
     expect(screen.getByText('Shared by Asha Verma')).toBeInTheDocument();
   });
 
+  it('shows the organizer karma badge only once they have earned karma', () => {
+    const { unmount } = renderCard(
+      makeEvent({
+        organizer: {
+          name: 'Asha Verma',
+          karma: 12,
+          badge: { key: 'BACHELOR_II', label: 'Bachelor', minKarma: 10 },
+        },
+      }),
+    );
+    expect(screen.getByText('Shared by Asha Verma')).toBeInTheDocument();
+    expect(screen.getByText('Bachelor')).toBeInTheDocument();
+    unmount();
+
+    renderCard(
+      makeEvent({
+        organizer: {
+          name: 'New Contributor',
+          karma: 0,
+          badge: { key: 'BACHELOR_I', label: 'Bachelor', minKarma: 0 },
+        },
+      }),
+    );
+    expect(screen.getByText('Shared by New Contributor')).toBeInTheDocument();
+    expect(screen.queryByText('Bachelor')).not.toBeInTheDocument();
+  });
+
   it('only renders the invitation download when an invitation card was actually uploaded', () => {
     const withoutCard = makeEvent();
     const { unmount } = renderCard(withoutCard);

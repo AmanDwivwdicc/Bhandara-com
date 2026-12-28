@@ -29,7 +29,7 @@ const HELPFUL_TIPS = [
   {
     icon: Camera,
     title: 'A real photo builds trust',
-    text: 'Take a live photo with your camera or upload one you are allowed to share.',
+    text: 'Take a live photo with your camera — primary photos can only be captured in the app, so guests can trust what they see.',
   },
   {
     icon: ShieldCheck,

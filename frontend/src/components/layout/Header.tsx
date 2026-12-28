@@ -1,14 +1,17 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
+  BellRing,
   CalendarPlus,
   ChevronDown,
   LogOut,
   Map,
   Menu,
   Plus,
+  Trophy,
   UserRound,
 } from 'lucide-react';
+import { KarmaBadge } from '@/components/karma/KarmaBadge';
 import { Logo } from '@/components/layout/Logo';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,23 +23,26 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/hooks/auth-context';
-import { cn, initials } from '@/lib/utils';
+import { useMyKarma } from '@/hooks/useMyKarma';
+import { cn, formatCount, initials } from '@/lib/utils';
 
 const NAV_LINKS = [
   { to: '/explore', label: 'Explore', icon: Map },
+  { to: '/leaderboard', label: 'Leaderboard', icon: Trophy },
   { to: '/add', label: 'Add update', icon: Plus },
   { to: '/my-events', label: 'My updates', icon: CalendarPlus },
 ];
 
 function navLinkClass({ isActive }: { isActive: boolean }): string {
   return cn(
-    'rounded-full px-3.5 py-2 text-sm font-semibold transition-colors',
+    'rounded-full px-3 py-2 text-sm font-semibold transition-colors',
     isActive ? 'bg-maroon-100/80 text-maroon-900' : 'text-ink-soft hover:bg-maroon-700/6 hover:text-maroon-900',
   );
 }
 
 export function Header() {
   const { user, isLoading, logout, openAuthDialog } = useAuth();
+  const myKarma = useMyKarma();
   const navigate = useNavigate();
 
   async function handleLogout() {
@@ -84,8 +90,21 @@ export function Header() {
                 <DropdownMenuLabel className="normal-case tracking-normal">
                   <span className="block text-sm font-bold text-maroon-900">{user.name}</span>
                   <span className="block truncate text-xs font-medium text-ink-muted">{user.email}</span>
+                  {myKarma.data ? (
+                    <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <KarmaBadge badge={myKarma.data.badge} size="xs" />
+                      <span className="text-[11px] font-semibold text-ink-soft">
+                        {formatCount(myKarma.data.karma)} karma
+                      </span>
+                    </span>
+                  ) : null}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link to="/leaderboard">
+                    <Trophy aria-hidden="true" /> Leaderboard
+                  </Link>
+                </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link to="/my-events">
                     <CalendarPlus aria-hidden="true" /> My updates
@@ -99,6 +118,11 @@ export function Header() {
                 <DropdownMenuItem asChild>
                   <Link to="/explore">
                     <Map aria-hidden="true" /> Explore nearby
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link to="/nearby-alerts">
+                    <BellRing aria-hidden="true" /> Nearby alerts
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -146,6 +170,11 @@ export function Header() {
                     </span>
                     <span className="mt-0.5 block truncate text-xs font-medium text-ink-muted">{user.email}</span>
                   </DropdownMenuLabel>
+                  <DropdownMenuItem asChild>
+                    <Link to="/nearby-alerts">
+                      <BellRing aria-hidden="true" /> Nearby alerts
+                    </Link>
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => void handleLogout()}>
                     <LogOut aria-hidden="true" /> Log out
                   </DropdownMenuItem>

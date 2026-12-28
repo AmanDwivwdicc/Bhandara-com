@@ -73,7 +73,11 @@ describe('Events API', () => {
       upvoteCount: 0,
       hasUpvoted: false,
       isOwner: true,
-      organizer: { name: user.name },
+      organizer: {
+        name: user.name,
+        karma: 0,
+        badge: { key: 'BACHELOR_I', label: 'Bachelor', minKarma: 0 },
+      },
       bhandaraDetails: { majorDishes: ['Puri', 'Sabzi', 'Halwa'], approximateCrowd: 300 },
     });
     expect(event.location).toEqual({ type: 'Point', coordinates: [80.9462, 26.8467] });
@@ -110,22 +114,39 @@ describe('Events API', () => {
     const publicView = await request(ctx.app).get(`/api/events/${event.id}`);
     expect(publicView.status).toBe(200);
     expect(publicView.body.data.isOwner).toBe(false);
-    expect(publicView.body.data.organizer).toEqual({ name: user.name });
+    expect(publicView.body.data.organizer).toEqual({
+      name: user.name,
+      karma: 0,
+      badge: { key: 'BACHELOR_I', label: 'Bachelor', minKarma: 0 },
+    });
   });
 
-  it('labels uploaded evidence as UPLOAD and never stores a capturedAt for it', async () => {
+  it('rejects device-uploaded primary evidence on create and stores nothing', async () => {
     const { agent } = await registerUser(ctx.app);
 
-    const response = await agent
+    const uploaded = await agent
       .post('/api/events')
       .set(CSRF)
       .field(eventPayload({ eventName: 'Uploaded Photo Bhandara' }))
       .attach('evidencePhoto', jpegBuffer(), { filename: 'old-photo.jpg', contentType: 'image/jpeg' })
       .field('evidenceSource', 'UPLOAD')
       .field('evidenceCapturedAt', new Date().toISOString());
+    expect(uploaded.status).toBe(400);
+    expect(uploaded.body.error.code).toBe('EVIDENCE_CAMERA_REQUIRED');
 
-    expect(response.status).toBe(201);
-    expect(response.body.data.evidencePhotos[0]).toMatchObject({ source: 'UPLOAD', capturedAt: null });
+    // Omitting the source entirely must not fall back to a device upload.
+    const missingSource = await agent
+      .post('/api/events')
+      .set(CSRF)
+      .field(eventPayload({ eventName: 'No Source Bhandara' }))
+      .attach('evidencePhoto', jpegBuffer(), { filename: 'no-source.jpg', contentType: 'image/jpeg' })
+      .field('evidenceCapturedAt', new Date().toISOString());
+    expect(missingSource.status).toBe(400);
+    expect(missingSource.body.error.code).toBe('EVIDENCE_CAMERA_REQUIRED');
+
+    expect(await EventModel.countDocuments()).toBe(0);
+    const leftovers = await fs.readdir(path.join(env.uploadDir, 'events')).catch(() => []);
+    expect(leftovers).toHaveLength(0);
   });
 
   it('requires a fresh capture timestamp for camera photos', async () => {
@@ -308,6 +329,8 @@ describe('Events API', () => {
       .post('/api/events')
       .set(CSRF)
       .field(eventPayload({ eventName: 'GIF Evidence' }))
+      .field('evidenceSource', 'CAMERA')
+      .field('evidenceCapturedAt', new Date().toISOString())
       .attach('evidencePhoto', gifBuffer(), { filename: 'anim.gif', contentType: 'image/gif' });
     expect(gif.status).toBe(415);
     expect(gif.body.error.code).toBe('UNSUPPORTED_FILE_TYPE');
@@ -317,6 +340,8 @@ describe('Events API', () => {
       .post('/api/events')
       .set(CSRF)
       .field(eventPayload({ eventName: 'Fake PNG' }))
+      .field('evidenceSource', 'CAMERA')
+      .field('evidenceCapturedAt', new Date().toISOString())
       .attach('evidencePhoto', Buffer.from('this is definitely not a png file'), {
         filename: 'fake.png',
         contentType: 'image/png',
@@ -339,6 +364,8 @@ describe('Events API', () => {
       .post('/api/events')
       .set(CSRF)
       .field(eventPayload({ eventName: 'PDF Evidence' }))
+      .field('evidenceSource', 'CAMERA')
+      .field('evidenceCapturedAt', new Date().toISOString())
       .attach('evidencePhoto', pdfBuffer(), { filename: 'doc.pdf', contentType: 'application/pdf' });
     expect(pdfEvidence.status).toBe(415);
 
@@ -348,6 +375,8 @@ describe('Events API', () => {
       .post('/api/events')
       .set(CSRF)
       .field(eventPayload({ eventName: 'Too Big Evidence' }))
+      .field('evidenceSource', 'CAMERA')
+      .field('evidenceCapturedAt', new Date().toISOString())
       .attach('evidencePhoto', big, { filename: 'big.png', contentType: 'image/png' });
     expect(tooBig.status).toBe(413);
     expect(tooBig.body.error.code).toBe('FILE_TOO_LARGE');
@@ -388,23 +417,39 @@ describe('Events API', () => {
     expect(unauthPatch.status).toBe(401);
   });
 
-  it('lets the owner edit fields, switch category and replace/remove uploaded files', async () => {
+  it('lets the owner edit fields, switch category and replace/remove camera photos', async () => {
     const { agent } = await registerUser(ctx.app);
+    const firstCapturedAt = new Date().toISOString();
     const created = await agent
       .post('/api/events')
       .set(CSRF)
       .field(eventPayload({ eventName: 'Editable Bhandara' }))
       .attach('evidencePhoto', pngBuffer(), { filename: 'first.png', contentType: 'image/png' })
       .attach('invitationCard', pdfBuffer(), { filename: 'invite.pdf', contentType: 'application/pdf' })
-      .field('evidenceSource', 'UPLOAD')
+      .field('evidenceSource', 'CAMERA')
+      .field('evidenceCapturedAt', firstCapturedAt)
       .field('invitationAuthorized', 'true');
     expect(created.status).toBe(201);
+    expect(created.body.data.evidencePhotos[0]).toMatchObject({ source: 'CAMERA', capturedAt: firstCapturedAt });
 
     const id = created.body.data.id as string;
     const oldPhotoName = fileNameFromUrl(created.body.data.evidencePhotos[0].imageUrl);
     const oldCardName = fileNameFromUrl(created.body.data.invitationCard.fileUrl);
 
-    // Switch to a wedding-family event, update text, replace the photo, remove the invitation.
+    // Replacing the primary photo with a device upload is rejected and changes nothing.
+    const uploadReplacement = await agent
+      .patch(`/api/events/${id}`)
+      .set(CSRF)
+      .field('eventName', 'Should Not Save')
+      .attach('evidencePhoto', jpegBuffer(), { filename: 'uploaded.jpg', contentType: 'image/jpeg' })
+      .field('evidenceSource', 'UPLOAD')
+      .field('evidenceCapturedAt', new Date().toISOString());
+    expect(uploadReplacement.status).toBe(400);
+    expect(uploadReplacement.body.error.code).toBe('EVIDENCE_CAMERA_REQUIRED');
+    expect(await EventModel.countDocuments({ eventName: 'Should Not Save' })).toBe(0);
+
+    // Switch to a wedding-family event, update text, replace the photo with a camera capture, remove the invitation.
+    const secondCapturedAt = new Date().toISOString();
     const updated = await agent
       .patch(`/api/events/${id}`)
       .set(CSRF)
@@ -416,7 +461,8 @@ describe('Events API', () => {
       .field('majorDishes', '')
       .field('removeInvitationCard', 'true')
       .attach('evidencePhoto', jpegBuffer(), { filename: 'second.jpg', contentType: 'image/jpeg' })
-      .field('evidenceSource', 'UPLOAD');
+      .field('evidenceSource', 'CAMERA')
+      .field('evidenceCapturedAt', secondCapturedAt);
 
     expect(updated.status).toBe(200);
     expect(updated.body.data).toMatchObject({
@@ -426,8 +472,8 @@ describe('Events API', () => {
       invitationCard: null,
     });
     expect(updated.body.data.bhandaraDetails).toBeUndefined();
-    expect(updated.body.data.evidencePhotos[0].source).toBe('UPLOAD');
-    expect(updated.body.data.evidencePhotos[0].capturedAt).toBeNull();
+    expect(updated.body.data.evidencePhotos[0].source).toBe('CAMERA');
+    expect(updated.body.data.evidencePhotos[0].capturedAt).toBe(secondCapturedAt);
 
     const newPhotoName = fileNameFromUrl(updated.body.data.evidencePhotos[0].imageUrl);
     expect(newPhotoName).not.toBe(oldPhotoName);
@@ -437,6 +483,81 @@ describe('Events API', () => {
     expect(remaining).toContain(newPhotoName);
     expect(remaining).not.toContain(oldPhotoName);
     expect(remaining).not.toContain(oldCardName);
+  });
+
+  it('keeps legacy uploaded evidence readable and editable until it is replaced with a camera capture or removed', async () => {
+    const { agent, user } = await registerUser(ctx.app);
+    const legacyUploadedAt = new Date('2025-01-15T10:00:00.000Z');
+    const legacy = await EventModel.create({
+      createdBy: user.id,
+      eventName: 'Legacy Uploaded Bhandara',
+      eventType: 'BHANDARA',
+      venueName: 'Purana Mandir',
+      venueAddress: 'Chowk, Lucknow, Uttar Pradesh',
+      location: { type: 'Point', coordinates: [80.9462, 26.8467] },
+      eventDateTime: new Date(Date.now() + 48 * 60 * 60 * 1000),
+      accessType: 'PUBLIC',
+      evidencePhotos: [
+        {
+          imageUrl: '/uploads/events/legacy-photo.png',
+          provider: 'local',
+          resourceType: 'image',
+          source: 'UPLOAD',
+          capturedAt: null,
+          uploadedAt: legacyUploadedAt,
+        },
+      ],
+      invitationCard: null,
+      status: 'ACTIVE',
+    });
+    const id = String(legacy._id);
+
+    // Legacy photos stay visible on public details.
+    const detail = await request(ctx.app).get(`/api/events/${id}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.data.evidencePhotos[0]).toMatchObject({
+      source: 'UPLOAD',
+      capturedAt: null,
+      imageUrl: '/uploads/events/legacy-photo.png',
+    });
+
+    // Editing other fields leaves the legacy photo untouched (no re-upload needed).
+    const renamed = await agent.patch(`/api/events/${id}`).set(CSRF).field('eventName', 'Legacy Bhandara Renamed');
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.data.evidencePhotos[0]).toMatchObject({
+      source: 'UPLOAD',
+      imageUrl: '/uploads/events/legacy-photo.png',
+    });
+
+    // Trying to replace it with another device upload is rejected and leaves it intact.
+    const uploadReplace = await agent
+      .patch(`/api/events/${id}`)
+      .set(CSRF)
+      .attach('evidencePhoto', jpegBuffer(), { filename: 'new-upload.jpg', contentType: 'image/jpeg' })
+      .field('evidenceSource', 'UPLOAD');
+    expect(uploadReplace.status).toBe(400);
+    expect(uploadReplace.body.error.code).toBe('EVIDENCE_CAMERA_REQUIRED');
+    expect((await EventModel.findById(id).lean())?.evidencePhotos[0]?.source).toBe('UPLOAD');
+
+    // Replacing it with a live camera capture is allowed.
+    const replacementCapturedAt = new Date().toISOString();
+    const replaced = await agent
+      .patch(`/api/events/${id}`)
+      .set(CSRF)
+      .attach('evidencePhoto', pngBuffer(), { filename: 'camera.png', contentType: 'image/png' })
+      .field('evidenceSource', 'CAMERA')
+      .field('evidenceCapturedAt', replacementCapturedAt);
+    expect(replaced.status).toBe(200);
+    expect(replaced.body.data.evidencePhotos[0]).toMatchObject({
+      source: 'CAMERA',
+      capturedAt: replacementCapturedAt,
+    });
+    expect(replaced.body.data.evidencePhotos[0].imageUrl).not.toBe('/uploads/events/legacy-photo.png');
+
+    // Removing the primary photo is still allowed without any upload.
+    const removed = await agent.patch(`/api/events/${id}`).set(CSRF).field('removeEvidencePhoto', 'true');
+    expect(removed.status).toBe(200);
+    expect(removed.body.data.evidencePhotos).toEqual([]);
   });
 
   it('clears bhandara dishes and crowd size with empty values and leaves omitted fields unchanged', async () => {

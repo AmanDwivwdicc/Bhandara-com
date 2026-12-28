@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { EventModel } from '../models/Event.js';
 import { EventReportModel } from '../models/EventReport.js';
 import { EventUpvoteModel } from '../models/EventUpvote.js';
+import { PushDeliveryModel } from '../models/PushDelivery.js';
+import { PushSubscriptionModel } from '../models/PushSubscription.js';
 import { UserModel } from '../models/User.js';
 import dns from "node:dns";
 
@@ -23,6 +25,8 @@ export async function connectDatabase(uri: string): Promise<typeof mongoose> {
     EventModel.init(),
     EventUpvoteModel.init(),
     EventReportModel.init(),
+    PushSubscriptionModel.init(),
+    PushDeliveryModel.init(),
   ]);
 
   return connection;

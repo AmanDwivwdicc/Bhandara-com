@@ -20,7 +20,11 @@ export function makeEvent(overrides: Partial<SerializedEvent> = {}): SerializedE
     upvoteCount: 0,
     hasUpvoted: false,
     isOwner: false,
-    organizer: { name: 'Asha Verma' },
+    organizer: {
+      name: 'Asha Verma',
+      karma: 12,
+      badge: { key: 'BACHELOR_II', label: 'Bachelor', minKarma: 10 },
+    },
     distanceKm: 2.4,
     createdAt: now.toISOString(),
     ...overrides,

@@ -13,6 +13,8 @@ import { ExplorePage } from '@/pages/ExplorePage';
 import { LandingPage } from '@/pages/LandingPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { MyEventsPage } from '@/pages/MyEventsPage';
+import { NearbyAlertsPage } from '@/pages/NearbyAlertsPage';
+import { LeaderboardPage } from '@/pages/LeaderboardPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { RegisterPage } from '@/pages/RegisterPage';
 
@@ -47,6 +49,15 @@ export function App() {
                 element={
                   <ProtectedRoute>
                     <MyEventsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="leaderboard" element={<LeaderboardPage />} />
+              <Route
+                path="nearby-alerts"
+                element={
+                  <ProtectedRoute>
+                    <NearbyAlertsPage />
                   </ProtectedRoute>
                 }
               />

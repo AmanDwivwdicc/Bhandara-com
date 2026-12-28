@@ -144,7 +144,11 @@ describe('Nearby discovery API (geospatial)', () => {
     expect(raw).not.toContain(email);
     expect(raw).not.toContain('passwordHash');
     expect(raw).not.toContain('publicId');
-    expect(response.body.data[0].organizer).toEqual({ name: 'Scenario Organizer' });
+    expect(response.body.data[0].organizer).toEqual({
+      name: 'Scenario Organizer',
+      karma: 0,
+      badge: { key: 'BACHELOR_I', label: 'Bachelor', minKarma: 0 },
+    });
     expect(response.body.data[0].isOwner).toBe(false);
   });
 

@@ -354,6 +354,8 @@ export function EventForm({
         const saved = response.data;
         queryClient.setQueryData(['events', 'detail', saved.id], saved);
         void queryClient.invalidateQueries({ queryKey: ['events'] });
+        // New/updated updates change the contributor's update count, so refresh karma views too.
+        void queryClient.invalidateQueries({ queryKey: ['leaderboard'] });
         onSuccess(saved);
       } catch (error) {
         if (error instanceof ApiError) {
@@ -370,6 +372,14 @@ export function EventForm({
             setRootError({
               message:
                 'The camera photo’s capture time is missing or too old (photos must be sent within 15 minutes of capture). Please retake the photo — everything else in your form is safe.',
+              code: error.code,
+            });
+            return;
+          }
+          if (error.code === 'EVIDENCE_CAMERA_REQUIRED') {
+            setRootError({
+              message:
+                'Primary photos must be taken with the in-app camera. Use “Retake” in the Photo evidence section, then publish again — everything else in your form is safe.',
               code: error.code,
             });
             return;
@@ -791,8 +801,8 @@ export function EventForm({
             Photo evidence
           </h2>
           <p className="mt-1 text-sm text-ink-soft">
-            Take a live photo with your camera (preferred) or upload one from your device. Camera captures keep their
-            capture time; uploads are labelled as uploads.
+            Primary photos must be taken live with your camera — device uploads are not accepted. The capture time is
+            reported by your device and saved separately from the server upload time.
           </p>
         </div>
         <PhotoEvidenceField
@@ -850,7 +860,9 @@ export function EventForm({
                   Open your existing update instead
                 </Link>
               ) : null}
-              {rootError.code === 'CAPTURE_TIMESTAMP_REQUIRED' || rootError.code === 'INVALID_CAPTURE_TIMESTAMP' ? (
+              {rootError.code === 'CAPTURE_TIMESTAMP_REQUIRED' ||
+              rootError.code === 'INVALID_CAPTURE_TIMESTAMP' ||
+              rootError.code === 'EVIDENCE_CAMERA_REQUIRED' ? (
                 <p className="flex items-center gap-1.5 text-xs font-medium text-red-700">
                   <RefreshCw className="size-3.5" aria-hidden="true" /> Use “Retake” in the Photo evidence section, then
                   publish again. All other fields are untouched.

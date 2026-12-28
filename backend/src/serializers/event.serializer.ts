@@ -1,4 +1,5 @@
 import type { Types } from 'mongoose';
+import { getKarmaBadge, type KarmaBadge } from '../config/karma.js';
 import type {
   AccessType,
   BhandaraDetails,
@@ -72,7 +73,7 @@ export interface SerializedEvent {
   upvoteCount: number;
   hasUpvoted: boolean;
   isOwner: boolean;
-  organizer: { name: string } | null;
+  organizer: { name: string; karma: number; badge: KarmaBadge } | null;
   distanceKm?: number;
   createdAt: string;
 }
@@ -82,6 +83,8 @@ export interface SerializeEventOptions {
   hasUpvoted: boolean;
   viewerId?: string | null;
   organizerName?: string | null;
+  /** Valid upvotes received by the organizer (derived, never client-supplied). */
+  organizerKarma?: number;
   distanceKm?: number;
   now?: Date;
 }
@@ -183,7 +186,13 @@ export function serializeEvent(event: EventLike, options: SerializeEventOptions)
     upvoteCount: options.upvoteCount,
     hasUpvoted: options.hasUpvoted,
     isOwner: Boolean(options.viewerId && organizerId && options.viewerId === organizerId),
-    organizer: organizerName ? { name: organizerName } : null,
+    organizer: organizerName
+      ? {
+          name: organizerName,
+          karma: Math.max(0, Math.floor(options.organizerKarma ?? 0)),
+          badge: getKarmaBadge(options.organizerKarma ?? 0),
+        }
+      : null,
     ...(options.distanceKm !== undefined ? { distanceKm: options.distanceKm } : {}),
     createdAt: event.createdAt ? toIso(event.createdAt) : now.toISOString(),
   };

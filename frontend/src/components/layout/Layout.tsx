@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { NotificationSync } from '@/components/notifications/NotificationSync';
+import { NearbyAlertsOnboarding } from '@/components/notifications/NearbyAlertsOnboarding';
 
 export function Layout() {
   const location = useLocation();
@@ -23,6 +25,8 @@ export function Layout() {
         <Outlet />
       </main>
       <Footer />
+      <NotificationSync />
+      <NearbyAlertsOnboarding />
     </div>
   );
 }

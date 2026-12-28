@@ -64,9 +64,38 @@ export interface SerializedEvent {
   upvoteCount: number;
   hasUpvoted: boolean;
   isOwner: boolean;
-  organizer: { name: string } | null;
+  organizer: { name: string; karma: number; badge: KarmaBadge } | null;
   distanceKm?: number;
   createdAt: string;
+}
+
+export type KarmaTierKey = 'BACHELOR_I' | 'BACHELOR_II' | 'SADHU' | 'DEVTA' | 'BHOJ_RAJ';
+
+/** Karma rank badge — thresholds live only on the server. */
+export interface KarmaBadge {
+  key: KarmaTierKey;
+  label: string;
+  minKarma: number;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  id: string;
+  name: string;
+  profileImage: string | null;
+  karma: number;
+  updatesCount: number;
+  badge: KarmaBadge;
+  isViewer: boolean;
+}
+
+export interface MyKarma {
+  karma: number;
+  updatesCount: number;
+  rank: number | null;
+  totalRanked: number;
+  badge: KarmaBadge;
+  nextBadge: KarmaBadge | null;
 }
 
 export interface PaginationMeta {
@@ -100,4 +129,35 @@ export interface ApiErrorDetail {
 
 export interface AuthResponse {
   user: PublicUser;
+}
+
+export type NotificationLocationSource = 'DEVICE' | 'MANUAL';
+
+export interface NotificationConfig {
+  enabled: boolean;
+  publicKey: string | null;
+  radiusKm: number;
+}
+
+export interface NotificationLocation {
+  lat: number;
+  lng: number;
+  label: string;
+  source: NotificationLocationSource;
+  updatedAt: string;
+}
+
+export interface NotificationPreferences {
+  pushEnabled: boolean;
+  pushConfigured: boolean;
+  radiusKm: number;
+  location: NotificationLocation | null;
+}
+
+export interface PushSubscriptionPayload {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
 }

@@ -33,11 +33,13 @@ export function DeleteEventDialog({ open, onOpenChange, eventId, eventName, onDe
       toast.success('Update removed. It is no longer visible to the community.');
       onOpenChange(false);
       void queryClient.invalidateQueries({ queryKey: ['events'] });
+      void queryClient.invalidateQueries({ queryKey: ['leaderboard'] });
       onDeleted();
     },
     onError: (error) => {
       if (error instanceof ApiError && error.code === 'EVENT_NOT_FOUND') {
         void queryClient.invalidateQueries({ queryKey: ['events'] });
+        void queryClient.invalidateQueries({ queryKey: ['leaderboard'] });
         onOpenChange(false);
         onDeleted();
         return;
@@ -55,8 +57,9 @@ export function DeleteEventDialog({ open, onOpenChange, eventId, eventName, onDe
           </span>
           <DialogTitle>Remove this update?</DialogTitle>
           <DialogDescription>
-            “{eventName}” will be removed from Explore and from public view immediately. Your account and upvotes stay
-            intact, but guests will no longer be able to find this celebration.
+            “{eventName}” will be removed from Explore and from public view immediately. Your account stays intact,
+            but karma earned from upvotes on this update is reversed, and guests will no longer be able to find this
+            celebration.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="pb-3" />
